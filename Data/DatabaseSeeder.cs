@@ -24,7 +24,20 @@ namespace LostAndFoundAgency.Data
         {
             using (var context = new AppDbContext())
             {
-                EnsureEmployee(context, "admin", "admin", "Головний адміністратор", "Керівник відділу");
+                // Only bootstrap an employee in an empty, local demonstration database.
+                var login = Environment.GetEnvironmentVariable("LOSTFOUND_DEMO_LOGIN")?.Trim();
+                var password = Environment.GetEnvironmentVariable("LOSTFOUND_DEMO_PASSWORD");
+                if (!string.IsNullOrWhiteSpace(login) && !string.IsNullOrWhiteSpace(password)
+                    && !context.Employees.Any() && !context.Persons.Any(p => p.Login == login))
+                {
+                    context.Employees.Add(new Employee
+                    {
+                        Login = login,
+                        PasswordHash = PasswordHasher.Hash(password),
+                        FullName = "Працівник демо",
+                        Position = "Працівник"
+                    });
+                }
 
                 EnsureCategory(context, "Електроніка", "Телефони, ноутбуки, навушники та інша техніка");
                 EnsureCategory(context, "Документи", "Паспорти, посвідчення, студентські квитки, банківські картки");
@@ -42,10 +55,6 @@ namespace LostAndFoundAgency.Data
                 EnsureLocation(context, "Торговий центр", "ТРЦ", "Великий торговий комплекс");
                 EnsureLocation(context, "Університет", "Навчальний заклад", "Корпус або територія університету");
 
-                EnsureClient(context, "ivan", "123", "Іван Франко", "0991112233");
-                EnsureClient(context, "lesya", "123", "Леся Українка", "0671112233");
-                EnsureClient(context, "olena", "123", "Олена Коваль", "0502223344");
-
                 context.SaveChanges();
             }
         }
@@ -59,7 +68,20 @@ namespace LostAndFoundAgency.Data
                 var clients = context.Persons.OrderBy(p => p.PersonId).ToList();
                 if (!clients.Any())
                 {
-                    return;
+                    // Only the explicit demo action creates sample participants.
+                    // Their generated credentials are never written to source or logs.
+                    for (var index = 1; index <= 3; index++)
+                    {
+                        clients.Add(new Person
+                        {
+                            FullName = $"Демо відвідувач {index}",
+                            Login = $"demo_{Guid.NewGuid():N}",
+                            PasswordHash = PasswordHasher.Hash(Convert.ToHexString(
+                                System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)))
+                        });
+                    }
+                    context.Persons.AddRange(clients);
+                    context.SaveChanges();
                 }
 
                 var templates = new[]
@@ -123,52 +145,6 @@ namespace LostAndFoundAgency.Data
         private static int GetLocationId(AppDbContext context, string locationName)
         {
             return context.Locations.First(l => l.LocationName == locationName).LocationId;
-        }
-
-        private static void EnsureEmployee(AppDbContext context, string login, string password, string fullName, string position)
-        {
-            var employee = context.Employees.FirstOrDefault(e => e.Login == login);
-            if (employee == null)
-            {
-                context.Employees.Add(new Employee
-                {
-                    FullName = fullName,
-                    Login = login,
-                    PasswordHash = PasswordHasher.Hash(password),
-                    Position = position
-                });
-                return;
-            }
-
-            employee.FullName = string.IsNullOrWhiteSpace(employee.FullName) ? fullName : employee.FullName;
-            employee.Position = string.IsNullOrWhiteSpace(employee.Position) ? position : employee.Position;
-            if (PasswordHasher.NeedsRehash(employee.PasswordHash) && PasswordHasher.Verify(password, employee.PasswordHash))
-            {
-                employee.PasswordHash = PasswordHasher.Hash(password);
-            }
-        }
-
-        private static void EnsureClient(AppDbContext context, string login, string password, string fullName, string phone)
-        {
-            var client = context.Persons.FirstOrDefault(p => p.Login == login);
-            if (client == null)
-            {
-                context.Persons.Add(new Person
-                {
-                    FullName = fullName,
-                    Login = login,
-                    PasswordHash = PasswordHasher.Hash(password),
-                    Phone = phone
-                });
-                return;
-            }
-
-            client.FullName = string.IsNullOrWhiteSpace(client.FullName) ? fullName : client.FullName;
-            client.Phone = string.IsNullOrWhiteSpace(client.Phone) ? phone : client.Phone;
-            if (PasswordHasher.NeedsRehash(client.PasswordHash) && PasswordHasher.Verify(password, client.PasswordHash))
-            {
-                client.PasswordHash = PasswordHasher.Hash(password);
-            }
         }
 
         private static void EnsureCategory(AppDbContext context, string name, string description)

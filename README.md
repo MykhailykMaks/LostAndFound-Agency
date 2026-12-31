@@ -55,11 +55,20 @@ From the repository root, use a fresh local database. The default connection tar
 ```powershell
 dotnet restore .\LostAndFoundAgency.csproj
 dotnet ef database update --project .\LostAndFoundAgency.csproj
-dotnet run --project .\LostAndFoundAgency.csproj
+# One-time setup in the current PowerShell session
+$env:LOSTFOUND_DEMO_LOGIN = Read-Host "Choose a local staff login"
+$localPassword = Read-Host "Choose a unique local staff password" -AsSecureString
+$env:LOSTFOUND_DEMO_PASSWORD = [System.Net.NetworkCredential]::new('', $localPassword).Password
+try {
+    dotnet run --project .\LostAndFoundAgency.csproj
+} finally {
+    Remove-Item Env:LOSTFOUND_DEMO_PASSWORD, Env:LOSTFOUND_DEMO_LOGIN
+    $localPassword.Dispose()
+}
 ```
 
-1. Open the sign-in screen to seed the demo accounts. Use the employee account defined in [`DatabaseSeeder.Seed()`](Data/DatabaseSeeder.cs).
-2. Select **ЗГЕНЕРУВАТИ ДЕМО-ДАНІ** to generate synthetic reports.
+1. Use letters, numbers and underscores for your login (up to 64 characters) and password. The [local setup](Data/DatabaseSeeder.cs) creates the first employee when the sign-in window opens and both settings are present. Sign in with your chosen values. Existing staff accounts keep their credentials. Subsequent launches need only the dotnet run command.
+2. Select **ЗГЕНЕРУВАТИ ДЕМО-ДАНІ** to generate synthetic reports. If the client list is empty, this action creates three local demo participants. Register through the sign-in window to try the client workflow.
 3. In **Авто-пошук збігів**, review a pair and confirm the handover. Check **Звіти БД** for the return entry.
 
 **Schema note.** The [last migration](Migrations/20260528000000_StrengthenDatabaseModel.cs) lacks the discovery metadata present in preceding migrations. Check `dotnet ef migrations list` before relying on its extra indexes and constraints.
